@@ -141,6 +141,96 @@ test('designs a piece from components, sees its moves on the preview, picks Alfa
   expect(await entry.locator('.palette-icon').evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('pieces/alfaerie/whorse.svg');
 });
 
+test('shows a cannon row capturing over the screens and moving nowhere', async ({ page }) => {
+  await openApp(page);
+  await openEditor(page);
+  await newPiece(page);
+  const row = page.getByTestId('designer-move').nth(0);
+  await row.locator('.designer-slide').check();
+  await row.locator('.designer-mode').selectOption({ label: 'Cannon (captures by jumping one piece)' });
+  await expect(page.locator('#designer-betza')).toHaveValue('cpWW');
+  await expect(preview(page)).toHaveAttribute('data-captures', 'd7 d8 g4 h4', { timeout: 20000 });
+  await expect(preview(page)).toHaveAttribute('data-moves', '');
+  await expect(preview(page).locator('.reach-square.move')).toHaveCount(0);
+  await expect(row.getByText('Add a Move only row on the same slide to also move along it.')).toBeVisible();
+  await row.locator('.designer-mode').selectOption('both');
+  await expect(row.getByText('Add a Move only row on the same slide to also move along it.')).toBeHidden();
+});
+
+test('unticks Jumps over pieces on a 2-square leap, which a piece on its path then blocks in play', async ({ page }) => {
+  await openApp(page);
+  await openEditor(page);
+  await newPiece(page);
+  await page.locator('#designer-name').fill('Blocked dabbaba');
+  const row = page.getByTestId('designer-move').nth(0);
+  const jumps = row.locator('.designer-jumps');
+  await expect(jumps).toBeHidden();
+  await row.locator('.designer-slide').check();
+  await expect(jumps).toBeHidden();
+  await row.locator('.designer-slide').uncheck();
+  await row.locator('.designer-atom').selectOption('H');
+  await expect(jumps).toBeVisible();
+  await expect(jumps).toBeChecked();
+  await expect(jumps).toBeDisabled();
+  await expect(row.locator('label', { has: page.locator('.designer-jumps') })).toHaveAttribute('title', "The engine can't block this leap.");
+  await row.locator('.designer-atom').selectOption('D');
+  await expect(jumps).toBeEnabled();
+  await expect(jumps).toBeChecked();
+  await expect(preview(page)).toHaveAttribute('data-moves', 'b4 d2', { timeout: 20000 });
+  await expect(preview(page)).toHaveAttribute('data-captures', 'd6 f4');
+  await jumps.uncheck();
+  await expect(page.locator('#designer-betza')).toHaveValue('nD');
+  await expect(page.getByTestId('designer-status')).toHaveText('This piece can move to 2 squares, and capture on 2 more.', { timeout: 20000 });
+  await expect(preview(page)).toHaveAttribute('data-moves', 'b4 d2');
+  await expect(preview(page)).toHaveAttribute('data-captures', 'd6 f4');
+  await page.getByTestId('designer-save').click();
+  await expect(page.getByTestId('designer-notice')).toHaveText('Saved “Blocked dabbaba”.');
+  const [piece] = (await page.evaluate(() => JSON.parse(localStorage.getItem('chess.pieces')!))).data;
+  expect(piece.betza).toBe('nD');
+  await page.getByTestId('designer-close').click();
+
+  await placeOn(page, `white-designed-${piece.id}`, 'd4');
+  await placeOn(page, 'white-pawn', 'd5');
+  await expect(editorBoard(page)).toHaveAttribute('data-fen', /^rnbqkbnr\/pppppppp\/8\/3P4\/3Z4\//);
+  await playEditorSetup(page, 'hotseat');
+  await clickSquare(page, 'board', 'd4');
+  await clickSquare(page, 'board', 'd6');
+  await expect(plies(page)).toHaveCount(0);
+  await clickSquare(page, 'board', 'd4');
+  await clickSquare(page, 'board', 'b4');
+  await expect(plies(page)).toHaveCount(1);
+  await expect(page.getByTestId('board')).toHaveAttribute('data-fen', /^rnbqkbnr\/pppppppp\/8\/3P4\/1Z6\//);
+});
+
+test("names each row's Slide and Jumps boxes with the row's number", async ({ page }) => {
+  await openApp(page);
+  await openEditor(page);
+  await newPiece(page);
+  await page.getByTestId('designer-add-move').click();
+  await page.getByTestId('designer-move').nth(1).locator('.designer-atom').selectOption('D');
+  await expect(page.getByRole('checkbox', { name: 'Move 1: slide' })).toBeEnabled();
+  await expect(page.getByRole('checkbox', { name: 'Move 2: slide' })).toBeDisabled();
+  await expect(page.getByRole('checkbox', { name: 'Move 2: jumps over pieces' })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Move 1: jumps over pieces' })).toBeHidden();
+});
+
+test('keeps each move row together: its last line sits closer to its own row than to the next', async ({ page }) => {
+  await openApp(page);
+  await openEditor(page);
+  await newPiece(page);
+  await page.getByTestId('designer-move').nth(0).locator('.designer-atom').selectOption('D');
+  await page.getByTestId('designer-add-move').click();
+  await page.getByTestId('designer-add-move').click();
+  await page.getByTestId('designer-move').nth(1).locator('.designer-atom').selectOption('C');
+  const box = async (row: number, selector: string) => (await page.getByTestId('designer-move').nth(row).locator(selector).first().boundingBox())!;
+  for (const row of [0, 1]) {
+    const mode = await box(row, '.designer-mode');
+    const above = await box(row, 'label:has(.designer-jumps)');
+    const next = await box(row + 1, '.designer-atom');
+    expect(mode.y - (above.y + above.height), `row ${row + 1}`).toBeLessThan(next.y - (mode.y + mode.height));
+  }
+});
+
 test('places a designed piece in a setup and plays it hot-seat: the piece moves as designed and shows its art', async ({ page }) => {
   await seedPieces(page, [NIGHTRIDER]);
   await openApp(page);

@@ -9,7 +9,7 @@ import type * as cg from 'chessgroundx/types';
 import { LEAPS, type Leap, type Mode, type MoveComponent, TOO_MANY_PARTS } from '../../variants/betza';
 import { ART_CHOICES } from '../art-catalog';
 import { artUrl, parsePieceClass, tokenClass } from '../pieces';
-import { canCannon, canSlide, COMBINABLE, type DesignerModel } from './designer-model';
+import { canBlock, canCannon, canSlide, COMBINABLE, type DesignerModel, offersJumps } from './designer-model';
 import { PREVIEW_FEN, type Reach } from './designer-preview';
 import { currentPieceSet } from '../piece-sets';
 
@@ -57,9 +57,11 @@ const MODES: { mode: Mode; label: string }[] = [
   { mode: 'both', label: 'Move and capture' },
   { mode: 'move', label: 'Move only' },
   { mode: 'capture', label: 'Capture only' },
-  { mode: 'cannon', label: 'Cannon: capture over a screen' },
+  { mode: 'cannon', label: 'Cannon (captures by jumping one piece)' },
 ];
 const NO_SLIDE = "The engine can't slide this leap.";
+const NO_BLOCK = "The engine can't block this leap.";
+const CANNON_HINT = 'Add a Move only row on the same slide to also move along it.';
 const NO_CANNON = 'A cannon needs a slide one square orthogonally or diagonally.';
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
 
@@ -233,7 +235,10 @@ export function createDesignerView(host: HTMLElement, handlers: DesignerViewHand
     atom: HTMLSelectElement;
     slide: HTMLInputElement;
     range: HTMLSelectElement;
+    jumps: HTMLInputElement;
+    jumpsLabel: HTMLLabelElement;
     mode: HTMLSelectElement;
+    cannonHint: HTMLParagraphElement;
   }
   const rowEls: Row[] = [];
 
@@ -245,6 +250,7 @@ export function createDesignerView(host: HTMLElement, handlers: DesignerViewHand
     atom.setAttribute('aria-label', `Move ${i + 1}: direction`);
     atom.addEventListener('change', () => handlers.updateMove(i, { atom: atom.value as Leap }));
     const slide = el('input', { className: 'designer-slide', type: 'checkbox' });
+    slide.setAttribute('aria-label', `Move ${i + 1}: slide`);
     slide.addEventListener('change', () => handlers.updateMove(i, { slide: slide.checked }));
     const slideLabel = el('label', { className: 'check' });
     slideLabel.append(slide, el('span', { textContent: 'Slide' }));
@@ -253,6 +259,11 @@ export function createDesignerView(host: HTMLElement, handlers: DesignerViewHand
     for (let n = 1; n <= 9; n++) range.append(el('option', { value: String(n), textContent: `Up to ${n}` }));
     range.setAttribute('aria-label', `Move ${i + 1}: range`);
     range.addEventListener('change', () => handlers.updateMove(i, { range: range.value === '' ? null : Number(range.value) }));
+    const jumps = el('input', { className: 'designer-jumps', type: 'checkbox' });
+    jumps.setAttribute('aria-label', `Move ${i + 1}: jumps over pieces`);
+    jumps.addEventListener('change', () => handlers.updateMove(i, { jumps: jumps.checked }));
+    const jumpsLabel = el('label', { className: 'check' });
+    jumpsLabel.append(jumps, el('span', { textContent: 'Jumps over pieces' }));
     const mode = el('select', { className: 'designer-mode' });
     for (const m of MODES) mode.append(el('option', { value: m.mode, textContent: m.label }));
     mode.setAttribute('aria-label', `Move ${i + 1}: mode`);
@@ -260,8 +271,9 @@ export function createDesignerView(host: HTMLElement, handlers: DesignerViewHand
     const remove = el('button', { type: 'button', className: 'secondary small', textContent: 'Remove' });
     remove.setAttribute('aria-label', `Remove move ${i + 1}`);
     remove.addEventListener('click', () => handlers.removeMove(i));
-    root.append(atom, slideLabel, range, mode, remove);
-    return { root, atom, slide, range, mode };
+    const cannonHint = el('p', { className: 'designer-hint', textContent: CANNON_HINT });
+    root.append(atom, slideLabel, range, jumpsLabel, mode, remove, cannonHint);
+    return { root, atom, slide, range, jumps, jumpsLabel, mode, cannonHint };
   }
 
   function renderRows(components: MoveComponent[], full: boolean): void {
@@ -279,7 +291,12 @@ export function createDesignerView(host: HTMLElement, handlers: DesignerViewHand
       row.slide.title = canSlide(c.atom) ? '' : NO_SLIDE;
       row.range.value = c.range === null ? '' : String(c.range);
       row.range.disabled = !c.slide;
+      row.jumpsLabel.hidden = !offersJumps(c);
+      row.jumps.checked = c.jumps;
+      row.jumps.disabled = !canBlock(c);
+      row.jumpsLabel.title = offersJumps(c) && !canBlock(c) ? NO_BLOCK : '';
       row.mode.value = c.mode;
+      row.cannonHint.hidden = c.mode !== 'cannon';
       const cannon = row.mode.querySelector<HTMLOptionElement>('option[value=cannon]')!;
       cannon.disabled = !canCannon(c);
       cannon.title = canCannon(c) ? '' : NO_CANNON;

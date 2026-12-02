@@ -2,7 +2,7 @@
 // Betza override and art. Pure (no DOM): the view draws it, designer.ts previews and saves what it builds.
 // It decides nothing about where the piece can move: the preview asks the rules library.
 import type { DesignedPiece } from '../../persistence/pieces';
-import { betzaProblem, buildBetza, CANNON_LEAPS, type Leap, MAX_PARTS, type MoveComponent, SLIDING_LEAPS } from '../../variants/betza';
+import { BLOCKABLE_LEAPS, betzaProblem, buildBetza, CANNON_LEAPS, type Leap, MAX_PARTS, type MoveComponent, SLIDING_LEAPS, STEP_LEAPS } from '../../variants/betza';
 import { BUILTIN_PIECES, type PieceType } from '../../variants/piece-types';
 
 export const MAX_NAME = 30;
@@ -20,7 +20,10 @@ export const canSlide = (atom: Leap): boolean => SLIDING_LEAPS.includes(atom);
 /** A cannon hops along a slide, and the engine only hops along W and F slides. */
 export const canCannon = (c: Pick<MoveComponent, 'atom' | 'slide'>): boolean => c.slide && CANNON_LEAPS.includes(c.atom);
 
-const STEP: MoveComponent = { atom: 'W', slide: false, range: null, mode: 'both' };
+export const offersJumps = (c: Pick<MoveComponent, 'atom' | 'slide'>): boolean => !c.slide && !STEP_LEAPS.includes(c.atom);
+export const canBlock = (c: Pick<MoveComponent, 'atom' | 'slide'>): boolean => !c.slide && BLOCKABLE_LEAPS.includes(c.atom);
+
+const STEP: MoveComponent = { atom: 'W', slide: false, range: null, mode: 'both', jumps: true };
 
 export type BetzaResult = { betza: string; problem: null } | { betza: null; problem: string };
 
@@ -84,6 +87,7 @@ export class DesignerModel {
     if (!canSlide(next.atom)) next.slide = false;
     if (!next.slide) next.range = null;
     if (next.mode === 'cannon' && !canCannon(next)) next.mode = 'both';
+    if (!canBlock(next)) next.jumps = true;
     this.components[i] = next;
   }
 
