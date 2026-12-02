@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { DesignedPiece } from '../../persistence/pieces';
 import { J_UNSUPPORTED, MAX_PARTS, TOO_MANY_PARTS, UNSAFE_BETZA } from '../../variants/betza';
 import {
+  canBlock,
+  offersJumps,
   canCannon,
   canSlide,
   COMBINABLE,
@@ -23,7 +25,7 @@ const named = (name = 'Wazir rider') => {
 describe('DesignerModel', () => {
   it('turns its components into Betza, with any combined built-in pieces', () => {
     const m = named();
-    m.updateComponent(0, { atom: 'W', slide: true, range: null, mode: 'both' });
+    m.updateComponent(0, { atom: 'W', slide: true, range: null, mode: 'both', jumps: true });
     expect(m.betza()).toEqual({ betza: 'WW', problem: null });
     m.addComponent();
     m.updateComponent(1, { atom: 'N', mode: 'move' });
@@ -36,7 +38,7 @@ describe('DesignerModel', () => {
 
   it('starts as a one-square orthogonal step, with a token for art and no Betza override', () => {
     const m = DesignerModel.create();
-    expect(m.components).toEqual([{ atom: 'W', slide: false, range: null, mode: 'both' }]);
+    expect(m.components).toEqual([{ atom: 'W', slide: false, range: null, mode: 'both', jumps: true }]);
     expect(m.art).toBeNull();
     expect(m.advanced).toBeNull();
     expect(m.id).toBeNull();
@@ -100,18 +102,43 @@ describe('DesignerModel', () => {
     const m = named();
     m.updateComponent(0, { atom: 'D', slide: true });
     expect(m.components[0]!.slide).toBe(false);
-    m.updateComponent(0, { atom: 'N', slide: true, range: 3, mode: 'cannon' });
-    expect(m.components[0]).toEqual({ atom: 'N', slide: true, range: 3, mode: 'both' });
+    m.updateComponent(0, { atom: 'N', slide: true, range: 3, mode: 'cannon', jumps: true });
+    expect(m.components[0]).toEqual({ atom: 'N', slide: true, range: 3, mode: 'both', jumps: true });
     expect(canCannon(m.components[0]!)).toBe(false);
     m.updateComponent(0, { atom: 'F', mode: 'cannon' });
-    expect(m.betza().betza).toBe('mF3cpF3');
+    expect(m.betza().betza).toBe('cpF3');
     // A slide turned off can no longer be a cannon, and has no range.
     m.updateComponent(0, { slide: false });
-    expect(m.components[0]).toEqual({ atom: 'F', slide: false, range: null, mode: 'both' });
+    expect(m.components[0]).toEqual({ atom: 'F', slide: false, range: null, mode: 'both', jumps: true });
     // Changing to a leap that can't slide stops the slide.
-    m.updateComponent(0, { slide: true, range: null, mode: 'cannon' });
+    m.updateComponent(0, { slide: true, range: null, mode: 'cannon', jumps: true });
     m.updateComponent(0, { atom: 'C' });
-    expect(m.components[0]).toEqual({ atom: 'C', slide: false, range: null, mode: 'both' });
+    expect(m.components[0]).toEqual({ atom: 'C', slide: false, range: null, mode: 'both', jumps: true });
+  });
+
+  it('blocks a leap that does not jump, only where the engine can, and jumps again otherwise', () => {
+    expect(['D', 'N', 'A', 'Z'].every((a) => canBlock({ atom: a as never, slide: false }))).toBe(true);
+    expect(['W', 'F', 'H', 'C', 'G'].some((a) => canBlock({ atom: a as never, slide: false }))).toBe(false);
+    expect(canBlock({ atom: 'N', slide: true })).toBe(false);
+    const m = named();
+    m.updateComponent(0, { atom: 'D', jumps: false });
+    expect(m.betza().betza).toBe('nD');
+    m.updateComponent(0, { mode: 'move' });
+    expect(m.betza().betza).toBe('mnD');
+    m.updateComponent(0, { atom: 'H' });
+    expect(m.components[0]).toEqual({ atom: 'H', slide: false, range: null, mode: 'move', jumps: true });
+    m.updateComponent(0, { jumps: false });
+    expect(m.components[0]!.jumps).toBe(true);
+    m.updateComponent(0, { atom: 'N', jumps: false });
+    m.updateComponent(0, { slide: true });
+    expect(m.components[0]).toEqual({ atom: 'N', slide: true, range: null, mode: 'move', jumps: true });
+  });
+
+  it('offers the jump choice on leaps only, not on one-square steps or slides', () => {
+    for (const atom of ['D', 'N', 'A', 'H', 'C', 'Z', 'G'] as const) expect(offersJumps({ atom, slide: false }), atom).toBe(true);
+    expect(offersJumps({ atom: 'W', slide: false })).toBe(false);
+    expect(offersJumps({ atom: 'F', slide: false })).toBe(false);
+    expect(offersJumps({ atom: 'N', slide: true })).toBe(false);
   });
 
   it(`caps the moves at ${MAX_PARTS}`, () => {

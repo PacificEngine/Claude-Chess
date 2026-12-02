@@ -26,7 +26,11 @@ export const SLIDING_LEAPS: readonly Leap[] = ['W', 'F', 'N'];
 /** The slides the engine can hop along as a cannon. A hopping nightrider ("mNNcpNN") never captures. */
 export const CANNON_LEAPS: readonly Leap[] = ['W', 'F'];
 
-/** `cannon` moves like the slide and captures only by hopping over one piece (the screen) along it. */
+export const STEP_LEAPS: readonly Leap[] = ['W', 'F'];
+
+export const BLOCKABLE_LEAPS: readonly Leap[] = ['D', 'N', 'A', 'Z'];
+
+/** `cannon` only captures, by hopping over one piece (the screen) along the slide; it has no plain moves. */
 export type Mode = 'both' | 'move' | 'capture' | 'cannon';
 
 export interface MoveComponent {
@@ -35,6 +39,7 @@ export interface MoveComponent {
   /** The most squares a slide may go. `null` means unlimited. Only applies when `slide` is true. */
   range: number | null;
   mode: Mode;
+  jumps: boolean;
 }
 
 export const UNSAFE_BETZA = 'This move description uses characters the engine does not accept.';
@@ -113,6 +118,10 @@ function componentBetza(c: MoveComponent): string {
     }
     body = c.range === null ? c.atom + c.atom : c.atom + String(c.range);
   }
+  if (!c.jumps) {
+    if (c.slide || !BLOCKABLE_LEAPS.includes(c.atom)) throw new Error(`The engine can't block the "${label(c.atom)}" ${c.slide ? 'slide' : 'leap'}.`);
+    body = `n${body}`;
+  }
   switch (c.mode) {
     case 'both':
       return body;
@@ -123,7 +132,7 @@ function componentBetza(c: MoveComponent): string {
     case 'cannon':
       if (!c.slide) throw new Error('A cannon move must slide: it hops over a piece along its line.');
       if (!CANNON_LEAPS.includes(c.atom)) throw new Error(`The engine can't hop a cannon along the "${label(c.atom)}" slide.`);
-      return `m${body}cp${body}`;
+      return `cp${body}`;
   }
 }
 

@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadTestRules } from '../../rules/test-rules';
 import type { Rules } from '../../rules/types';
-import { buildBetza, CANNON_LEAPS, LEAPS, SLIDING_LEAPS } from '../../variants/betza';
+import { BLOCKABLE_LEAPS, buildBetza, CANNON_LEAPS, LEAPS, SLIDING_LEAPS } from '../../variants/betza';
+import { reachFrom } from '../../variants/reach';
 import { generateVariant } from '../../variants/generator';
 import { positionProblems } from '../../variants/legality';
 import { PREVIEW_FEN, previewSpec, reachOf } from './designer-preview';
@@ -57,10 +58,28 @@ describe('the designer preview', () => {
     expect(r.captures).toEqual(['a7', 'g7', 'h8']);
   });
 
+  it('shows a cannon row alone capturing over the screens and moving nowhere', () => {
+    expect(reach(buildBetza([{ atom: 'W', slide: true, range: null, mode: 'cannon', jumps: true }], []))).toEqual({ moves: [], captures: ['d7', 'd8', 'g4', 'h4'] });
+  });
+
+  it('shows a move row plus a cannon row on the same slide reaching where the built-in cannon does', () => {
+    const rook = (mode: 'move' | 'cannon') => ({ atom: 'W' as const, slide: true, range: null, mode, jumps: true });
+    expect(reach(buildBetza([rook('move'), rook('cannon')], []))).toEqual(reach('mRcpR'));
+  });
+
+  it('shows a blocked leap where it reaches, losing the square a piece on its path cuts off', () => {
+    const blocked = buildBetza([{ atom: 'D', slide: false, range: null, mode: 'both', jumps: false }], []);
+    expect(reach(blocked)).toEqual(reach('D'));
+    const withBlocker = PREVIEW_FEN.replace('k7/8/1p1p1p2/8/', 'k7/8/1p1p1p2/3P4/');
+    expect(reachFrom(rules, load('D'), withBlocker, 'd4').captures).toContain('d6');
+    expect(reachFrom(rules, load(blocked), withBlocker, 'd4').captures).not.toContain('d6');
+  });
+
   it('keeps both kings out of reach of every move the designer offers, so the preview is always a legal position', () => {
-    const betzas = LEAPS.map((l) => buildBetza([{ atom: l.atom, slide: false, range: null, mode: 'both' }], []));
-    for (const atom of SLIDING_LEAPS) betzas.push(buildBetza([{ atom, slide: true, range: null, mode: 'both' }], []));
-    for (const atom of CANNON_LEAPS) betzas.push(buildBetza([{ atom, slide: true, range: null, mode: 'cannon' }], []));
+    const betzas = LEAPS.map((l) => buildBetza([{ atom: l.atom, slide: false, range: null, mode: 'both', jumps: true }], []));
+    for (const atom of SLIDING_LEAPS) betzas.push(buildBetza([{ atom, slide: true, range: null, mode: 'both', jumps: true }], []));
+    for (const atom of CANNON_LEAPS) betzas.push(buildBetza([{ atom, slide: true, range: null, mode: 'cannon', jumps: true }], []));
+    for (const atom of BLOCKABLE_LEAPS) betzas.push(buildBetza([{ atom, slide: false, range: null, mode: 'both', jumps: false }], []));
     for (const betza of betzas) expect(positionProblems(rules, load(betza), PREVIEW_FEN, 'chess'), betza).toEqual([]);
   });
 

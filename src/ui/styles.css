@@ -747,10 +747,24 @@ button.small {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.35rem;
-  margin-bottom: 0.4rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--surface-2);
+}
+.designer-move:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+.designer-move .check {
+  margin-bottom: 0;
 }
 .designer-move button.small {
   margin-bottom: 0;
+}
+.designer-hint {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
 }
 .designer-combine {
   display: grid;
